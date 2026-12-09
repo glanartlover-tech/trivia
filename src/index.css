@@ -1,0 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700;800&display=swap');
+@import "tailwindcss";
+body { background:#25104a; color:#fff; font-family:'Bricolage Grotesque',sans-serif }
+@layer base { input,select { @apply rounded-lg bg-white text-slate-900 px-3 py-2 } }
+@layer base { button { @apply rounded-lg bg-amber-300 text-slate-900 font-bold px-4 py-2 cursor-pointer disabled:opacity-40 } }
