@@ -1,7 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, readFileSync } from 'node:fs'
-mkdirSync('data', { recursive: true })
-const db = new DatabaseSync('data/trivia.db')
+const DIR = process.env.DATA_DIR || 'data'
+mkdirSync(DIR, { recursive: true })
+const db = new DatabaseSync(DIR + '/trivia.db')
 db.exec('PRAGMA foreign_keys=ON;' + readFileSync(new URL('schema.sql', import.meta.url), 'utf8'))
 
 export const list = () => db.prepare('SELECT * FROM games ORDER BY id DESC').all()

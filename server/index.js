@@ -9,13 +9,14 @@ import * as db from './db.js'
 import * as game from './game.js'
 import voice from './voice.js'
 
+const DIR = (process.env.DATA_DIR || 'data') + '/uploads'
 const KEY = process.env.ADMIN_PASSWORD
 if (!KEY) throw new Error('Set ADMIN_PASSWORD in .env')
-mkdirSync('data/uploads', { recursive: true })
+mkdirSync(DIR, { recursive: true })
 const app = express(), http = createServer(app), io = new Server(http)
 game.init(io)
 app.use('/voice', voice)
-app.use('/uploads', express.static('data/uploads'))
+app.use('/uploads', express.static(DIR))
 
 const api = express.Router()
 api.use((req, res, next) => req.get('x-admin-key') === KEY ? next() : res.status(401).json({ error: 'Wrong password' }), express.json())
@@ -25,7 +26,7 @@ api.post('/games', (req, res) => res.json(db.save(req.body)))
 api.delete('/games/:id', (req, res) => { db.remove(req.params.id); res.json({}) })
 const types = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' }
 const upload = multer({ limits: { fileSize: 5e6 }, fileFilter: (r, f, cb) => cb(null, f.mimetype in types),
-  storage: multer.diskStorage({ destination: 'data/uploads', filename: (r, f, cb) => cb(null, randomUUID() + types[f.mimetype]) }) })
+  storage: multer.diskStorage({ destination: DIR, filename: (r, f, cb) => cb(null, randomUUID() + types[f.mimetype]) }) })
 api.post('/upload', upload.single('image'), (req, res) => {
   if (!req.file) throw new Error('Use a PNG, JPG, GIF or WebP under 5 MB.')
   res.json({ url: `/uploads/${req.file.filename}` })
