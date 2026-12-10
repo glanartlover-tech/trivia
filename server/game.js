@@ -24,16 +24,16 @@ export function addPlayer(r, id, name, phone = false) {
 }
 export function answer(r, id, choice) {
   const p = r.players.get(id), q = r.game.questions[r.i]
-  if (!p || r.phase !== 'question' || p.choice !== null || Date.now() > r.endsAt ||
+  if (!p || r.phase !== 'question' || p.choice !== null || r.paused || Date.now() > r.endsAt ||
       !Number.isInteger(choice) || choice < 0 || choice >= q.options.length) return false
-  p.choice = choice; p.at = Date.now(); push(r)
+  p.choice = choice; p.left = Math.min(1, (r.endsAt - Date.now()) / (q.seconds * 1000)); push(r)
   return true
 }
 function reveal(r) {
-  clearTimeout(r.timer)
+  clearTimeout(r.timer); r.paused = false
   const q = r.game.questions[r.i]
   for (const p of r.players.values()) {
-    const left = Math.max(0, r.endsAt - p.at) / (q.seconds * 1000)
+    const left = Math.max(0, p.left || 0)
     p.points = p.choice === q.correct ? Math.round(500 + 500 * left) : 0
     p.score += p.points
   }
@@ -42,14 +42,26 @@ function reveal(r) {
 function begin(r) {
     const q = r.game.questions[r.i]
     for (const p of r.players.values()) Object.assign(p, { choice: null, points: 0 })
-    r.phase = 'question'; r.endsAt = Date.now() + q.seconds * 1000
+    r.paused = false; r.phase = 'question'; r.endsAt = Date.now() + q.seconds * 1000
     r.timer = setTimeout(() => { reveal(r); push(r) }, q.seconds * 1000)
 }
 export function control(r, action) {
-  if (action === 'start' && ['lobby', 'ready'].includes(r.phase) && r.game.questions[r.i]) begin(r)
+  if (action === 'clear') {
+    clearTimeout(r.timer)
+    for (const p of r.players.values()) io.to(`${r.code}:${p.id}`).emit('reset')
+    r.players.clear(); r.phase = 'lobby'; r.i = 0
+  } else if (action === 'start' && ['lobby', 'ready'].includes(r.phase) && r.game.questions[r.i]) begin(r)
   else if (action === 'reveal' && r.phase === 'question') reveal(r)
+  else if (action === 'pause' && r.phase === 'question' && !r.paused) { clearTimeout(r.timer); r.paused = true; r.left = Math.max(0, r.endsAt - Date.now()) }
+  else if (action === 'resume' && r.paused) { r.paused = false; r.endsAt = Date.now() + r.left; r.timer = setTimeout(() => { reveal(r); push(r) }, r.left) }
+  else if ((action === 'more' || action === 'less') && r.phase === 'question') {
+    const left = Math.max(1000, (r.paused ? r.left : r.endsAt - Date.now()) + (action === 'more' ? 10000 : -10000))
+    if (r.paused) r.left = left
+    else { clearTimeout(r.timer); r.endsAt = Date.now() + left; r.timer = setTimeout(() => { reveal(r); push(r) }, left) }
+  }
   else if (action === 'leaderboard' && r.phase === 'reveal') r.phase = 'leaderboard'
-  else if (action === 'next' && ['reveal', 'leaderboard'].includes(r.phase)) {
+  else if (action === 'next' && ['question', 'reveal', 'leaderboard'].includes(r.phase)) {
+    clearTimeout(r.timer); r.paused = false
     if (r.i + 1 < r.game.questions.length) { r.i++; begin(r) } else r.phase = 'final'
   }
   push(r)
@@ -59,7 +71,7 @@ export function view(r) {
   const players = [...r.players.values()].sort((a, b) => b.score - a.score)
   return {
     code: r.code, phase: r.phase, index: r.i, total: r.game.questions.length, title: r.game.title,
-    number: process.env.CALL_IN_NUMBER, msLeft: Math.max(0, r.endsAt - Date.now()),
+    number: process.env.CALL_IN_NUMBER, msLeft: r.paused ? r.left : Math.max(0, r.endsAt - Date.now()), paused: !!r.paused,
     locked: players.filter(p => r.phase === 'question' && p.choice !== null).length,
     question: shown ? { text: q.text, image: q.image, options: q.options, correct: open ? q.correct : null } : null,
     players: players.map(p => ({ name: p.name, score: p.score, choice: open ? p.choice : null, done: r.phase === 'question' && p.choice !== null }))
@@ -68,7 +80,7 @@ export function view(r) {
 export function you(r, p) {
   const q = r.game.questions[r.i]
   return { name: p.name, score: p.score, points: p.points, phase: r.phase, count: q?.options.length, vote: q?.correct < 0,
-    answered: p.choice !== null, right: r.phase === 'reveal' ? p.choice === q.correct : null }
+    answered: p.choice !== null, paused: !!r.paused, right: r.phase === 'reveal' ? p.choice === q.correct : null }
 }
 export function push(r) {
   io.to(r.code).emit('state', view(r))

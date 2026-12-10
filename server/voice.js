@@ -6,8 +6,7 @@ const router = express.Router()
 router.use(express.urlencoded({ extended: false }),
   twilio.webhook({ validate: process.env.SKIP_TWILIO_CHECK !== '1', url: undefined,
     host: new URL(process.env.PUBLIC_URL || 'http://localhost').host, protocol: 'https' }))
-const send = (res, v) => res.type('text/xml').send(v.toString().replace(/(["'>])\/voice\//g, `$1${process.env.PUBLIC_URL}/voice/`))
-router.use((req, res, next) => { console.log('VOICE', req.method, req.originalUrl, JSON.stringify(req.body)); next() })
+const send = (res, v) => res.type('text/xml').send(v.toString())
 
 router.post('/incoming', (req, res) => {
   const v = new twilio.twiml.VoiceResponse()

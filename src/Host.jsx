@@ -31,7 +31,7 @@ export default function Host() {
       <div className="flex justify-between text-2xl"><span>Room {s.code}{s.number ? `, call ${s.number}` : ''}</span><span>Question {s.index + 1} of {s.total}</span></div>
       <h1 className="text-5xl font-extrabold">{q.text}</h1>
       {q.image && <img src={q.image} alt="" className="mx-auto max-h-[35vh] rounded-2xl" />}
-      {!reveal && <p className="text-4xl"><b className="text-7xl text-amber-300">{Math.max(0, Math.ceil((s.deadline - now) / 1000))}</b> {s.locked} of {s.players.length} locked in</p>}
+      {!reveal && <p className="text-4xl"><b className="text-7xl text-amber-300">{s.paused ? Math.ceil(s.msLeft / 1000) : Math.max(0, Math.ceil((s.deadline - now) / 1000))}</b>{s.paused && ' ⏸ Paused'} {s.locked} of {s.players.length} locked in</p>}
       <div className="grid grid-cols-2 gap-4">{q.options.map((o, i) =>
         <div key={i} className={`${colors[i]} rounded-2xl p-5 text-3xl font-bold ${reveal && q.correct >= 0 && i !== q.correct ? 'opacity-50' : ''} ${reveal && i === q.correct ? 'ring-8 ring-white' : ''}`}>
           {i + 1}. {o} {reveal && i === q.correct && '✓'}{reveal && q.correct < 0 && `(${s.players.filter(p => p.choice === i).length} votes)`}

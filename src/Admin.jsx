@@ -28,8 +28,9 @@ export default function Admin() {
     const r = await ask('launch', { key, gameId: id })
     setCode(sessionStorage.room = r.code)
   })
-  const can = { start: ['lobby', 'ready'], reveal: ['question'], leaderboard: ['reveal'], next: ['reveal', 'leaderboard'] }
-  const labels = { start: 'Start Question', reveal: 'Reveal Answer', leaderboard: 'Show Leaderboard', next: 'Next Question' }
+  const all = ['lobby', 'ready', 'question', 'reveal', 'leaderboard', 'final']
+  const can = { start: ['lobby', 'ready'], pause: ['question'], resume: ['question'], less: ['question'], more: ['question'], reveal: ['question'], leaderboard: ['reveal'], next: ['question', 'reveal', 'leaderboard'], clear: all }
+  const labels = { start: 'Start Question', pause: 'Pause', resume: 'Resume', less: '-10s', more: '+10s', reveal: 'Reveal Answer', leaderboard: 'Show Leaderboard', next: 'Next / Skip Question', clear: 'Reset players' }
 
   if (!games) return <main className="p-8 flex gap-2"><input type="password" placeholder="Admin password" value={key} onChange={e => setKey(e.target.value)} /><button onClick={load}>Sign in</button><p>{msg}</p></main>
   return <main className="max-w-3xl mx-auto p-6 space-y-5">
@@ -37,7 +38,7 @@ export default function Admin() {
     {room && <section className="bg-white/10 rounded-2xl p-4 space-y-3">
       <p>Room {room.code}, {room.phase}, {room.players.length} players. <a className="underline" href={`/host/${room.code}`} target="_blank">Open presentation screen</a></p>
       <div className="flex flex-wrap gap-2">{Object.keys(can).map(a =>
-        <button key={a} disabled={!can[a].includes(room.phase)} onClick={run(() => ask('control', { key, code, action: a }))}>{labels[a]}</button>)}</div>
+        <button key={a} disabled={!can[a].includes(room.phase) || (a === 'pause' && room.paused) || (a === 'resume' && !room.paused)} onClick={run(() => a !== 'clear' || confirm('Remove all players from the room?') ? ask('control', { key, code, action: a }) : null)}>{labels[a]}</button>)}</div>
     </section>}
     <h1 className="text-3xl font-extrabold">Your games</h1>
     {games.map(x => <div key={x.id} className="flex gap-2 items-center">
