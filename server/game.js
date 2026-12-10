@@ -1,5 +1,7 @@
 // Live state is in memory: one server process, lost on restart.
-export const rooms = new Map([['1234', { code: '1234', game: { title: 'Waiting for the host', questions: [] }, i: 0, phase: 'lobby', players: new Map(), endsAt: 0 }]])
+import { getSetting } from './db.js'
+let seq = 0
+export const rooms = new Map([['1234', { code: '1234', welcome: getSetting('welcome'), game: { title: 'Waiting for the host', questions: [] }, i: 0, phase: 'lobby', players: new Map(), endsAt: 0 }]])
 let io
 export const init = x => { io = x }
 
@@ -12,13 +14,16 @@ export function launch(game) {
   push(r)
   return r.code
 }
-export function addPlayer(r, id, name, phone = false) {
+export function addPlayer(r, id, name, phone = false, from = null) {
+  const old = phone && from && [...r.players.values()].find(x => x.from === from && x.id !== id)
+  if (old) { r.players.delete(old.id); old.id = id; r.players.set(id, old) }
   if (!r.players.has(id)) {
     if (r.players.size >= 200) throw new Error('Room is full.')
     let n = name, k = 2
     while ([...r.players.values()].some(p => p.name === n)) n = `${name} ${k++}`
-    r.players.set(id, { id, name: n, phone, score: 0, choice: null, points: 0, at: 0 })
+    r.players.set(id, { id, pid: ++seq, seen: Date.now(), online: true, name: n, phone, from, score: 0, choice: null, points: 0, at: 0 })
   }
+  Object.assign(r.players.get(id), { online: true, seen: Date.now() })
   push(r)
   return r.players.get(id)
 }
@@ -70,11 +75,11 @@ export function view(r) {
   const q = r.game.questions[r.i], shown = ['question', 'reveal'].includes(r.phase), open = r.phase === 'reveal'
   const players = [...r.players.values()].sort((a, b) => b.score - a.score)
   return {
-    code: r.code, phase: r.phase, index: r.i, total: r.game.questions.length, title: r.game.title,
+    code: r.code, welcome: r.welcome, phase: r.phase, index: r.i, total: r.game.questions.length, title: r.game.title,
     number: process.env.CALL_IN_NUMBER, msLeft: r.paused ? r.left : Math.max(0, r.endsAt - Date.now()), paused: !!r.paused,
     locked: players.filter(p => r.phase === 'question' && p.choice !== null).length,
     question: shown ? { text: q.text, image: q.image, options: q.options, correct: open ? q.correct : null } : null,
-    players: players.map(p => ({ name: p.name, score: p.score, choice: open ? p.choice : null, done: r.phase === 'question' && p.choice !== null }))
+    players: players.map(p => ({ pid: p.pid, phone: p.phone, online: p.phone ? Date.now() - p.seen < 20000 : p.online !== false, name: p.name, score: p.score, choice: open ? p.choice : null, done: r.phase === 'question' && p.choice !== null }))
   }
 }
 export function you(r, p) {
@@ -86,3 +91,20 @@ export function push(r) {
   io.to(r.code).emit('state', view(r))
   for (const p of r.players.values()) if (!p.phone) io.to(`${r.code}:${p.id}`).emit('you', you(r, p))
 }
+export function setWelcome(url) { const r = rooms.get('1234'); r.welcome = url; push(r) }
+export function rename(r, pid, name) {
+  const p = [...r.players.values()].find(x => x.pid === pid), clean = String(name ?? '').trim().slice(0, 20)
+  if (!p || !clean) return false
+  let n = clean, k = 2
+  while ([...r.players.values()].some(o => o !== p && o.name === n)) n = `${clean} ${k++}`
+  p.name = n; push(r)
+  return true
+}
+export function kick(r, pid) {
+  const p = [...r.players.values()].find(x => x.pid === pid)
+  if (!p) return
+  io.to(`${r.code}:${p.id}`).emit('reset')
+  r.players.delete(p.id); push(r)
+}
+export function setOnline(r, id, on) { const p = r.players.get(id); if (p) { p.online = on; push(r) } }
+setInterval(() => { if (io) for (const r of rooms.values()) push(r) }, 5000)

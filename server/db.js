@@ -14,7 +14,7 @@ export function get(id) {
 }
 export function save({ id, title, questions }) {
   const valid = title?.trim() && Array.isArray(questions) && questions.every(q => q.text?.trim() &&
-    q.options?.length >= 2 && q.options.length <= 4 && q.options.every(o => o.trim()) &&
+    q.options?.length >= 2 && q.options.length <= 8 && q.options.every(o => o.trim()) &&
     q.correct >= -1 && q.correct < q.options.length && q.seconds >= 5 && q.seconds <= 120)
   if (!valid) throw new Error('Add a title, fill every question and option, and use 5-120 seconds.')
   db.exec('BEGIN')
@@ -28,3 +28,14 @@ export function save({ id, title, questions }) {
   } catch (e) { db.exec('ROLLBACK'); throw e }
   return get(id)
 }
+export const getSetting = k => db.prepare('SELECT value FROM settings WHERE key=?').get(k)?.value ?? null
+export const setSetting = (k, v) => db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, v)
+const norm = p => String(p || '').replace(/\D/g, '').slice(-10)
+export const callers = () => db.prepare('SELECT phone, name FROM callers ORDER BY name').all()
+export function saveCaller(phone, name) {
+  const n = norm(phone), nm = String(name || '').trim().slice(0, 20)
+  if (n.length < 10 || !nm) throw new Error('Enter a 10 digit phone number and a name.')
+  db.prepare('INSERT INTO callers (phone,name) VALUES (?,?) ON CONFLICT(phone) DO UPDATE SET name=excluded.name').run(n, nm)
+}
+export const removeCaller = p => db.prepare('DELETE FROM callers WHERE phone=?').run(norm(p))
+export const callerName = p => db.prepare('SELECT name FROM callers WHERE phone=?').get(norm(p))?.name ?? null

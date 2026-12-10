@@ -9,3 +9,5 @@ CREATE TABLE IF NOT EXISTS questions (
   correct INTEGER NOT NULL,         -- 0-based index
   seconds INTEGER NOT NULL DEFAULT 20
 );
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS callers (phone TEXT PRIMARY KEY, name TEXT NOT NULL);

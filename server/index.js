@@ -31,12 +31,24 @@ api.post('/upload', upload.single('image'), (req, res) => {
   if (!req.file) throw new Error('Use a PNG, JPG, GIF or WebP under 5 MB.')
   res.json({ url: `/uploads/${req.file.filename}` })
 })
+api.get('/callers', (q, res) => res.json(db.callers()))
+api.post('/callers', (req, res) => { db.saveCaller(req.body.phone, req.body.name); res.json({}) })
+api.delete('/callers/:phone', (req, res) => { db.removeCaller(req.params.phone); res.json({}) })
+api.post('/welcome', (req, res) => {
+  const url = req.body.url || null
+  if (url && !/^\/uploads\/[\w.-]+$/.test(url)) throw new Error('Bad image')
+  db.setSetting('welcome', url); game.setWelcome(url); res.json({})
+})
 api.use((err, req, res, next) => res.status(400).json({ error: err.message }))
 app.use('/api', api)
 app.use(express.static('dist'))
 app.get('/{*any}', (q, res) => res.sendFile(path.resolve('dist/index.html')))
 
 io.on('connection', s => {
+  s.on('disconnect', () => {
+    const r = game.rooms.get(s.data.code)
+    if (r && !io.sockets.adapter.rooms.get(`${r.code}:${s.data.id}`)?.size) game.setOnline(r, s.data.id, false)
+  })
   const on = (name, fn) => s.on(name, (data, cb) => {
     const reply = typeof cb === 'function' ? cb : () => {}
     try { reply(fn(data ?? {}) ?? {}) } catch (e) { reply({ error: e.message }) }
@@ -55,5 +67,13 @@ io.on('connection', s => {
   on('answer', ({ choice }) => { if (!game.answer(room(s.data.code), s.data.id, choice)) throw new Error('Too late.') })
   on('launch', ({ key, gameId }) => { admin(key); return { code: game.launch(db.get(gameId)) } })
   on('control', ({ key, code, action }) => { admin(key); game.control(room(code), action) })
+  on('rename', ({ key, code, pid, name }) => { admin(key); if (!game.rename(room(code), pid, name)) throw new Error('Could not rename') })
+  on('savecaller', ({ key, code, pid }) => {
+    admin(key)
+    const p = [...room(code).players.values()].find(x => x.pid === pid)
+    if (!p?.from) throw new Error('Only callers can be saved.')
+    db.saveCaller(p.from, p.name)
+  })
+  on('kick', ({ key, code, pid }) => { admin(key); game.kick(room(code), pid) })
 })
 http.listen(process.env.PORT || 3001, () => console.log('Server ready'))
